@@ -1,6 +1,7 @@
 package com.example.simcall
 
 import android.app.Activity
+import android.content.res.ColorStateList
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -8,17 +9,23 @@ import android.media.AudioTrack
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.widget.Button
+import android.os.SystemClock
+import android.widget.ImageButton
 import android.widget.TextView
+import java.util.Locale
 
 class MainActivity : Activity() {
 
     private lateinit var audioManager: AudioManager
-    private lateinit var callButton: Button
-    private lateinit var statusText: TextView
+    private lateinit var callButton: ImageButton
+    private lateinit var statusPill: TextView
+    private lateinit var actionLabel: TextView
+    private lateinit var durationText: TextView
+    private lateinit var modeValue: TextView
 
     private var silenceTrack: AudioTrack? = null
     private var inCall = false
+    private var callStartMs = 0L
 
     private val handler = Handler(Looper.getMainLooper())
     private val statusTicker = object : Runnable {
@@ -33,7 +40,10 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
 
         callButton = findViewById(R.id.call_button)
-        statusText = findViewById(R.id.status_text)
+        statusPill = findViewById(R.id.status_text)
+        actionLabel = findViewById(R.id.action_label)
+        durationText = findViewById(R.id.duration_text)
+        modeValue = findViewById(R.id.mode_value)
         audioManager = getSystemService(AudioManager::class.java)
 
         callButton.setOnClickListener {
@@ -46,11 +56,13 @@ class MainActivity : Activity() {
             silenceTrack = buildSilenceTrack()
         }
         if (silenceTrack == null) {
-            statusText.text = "Could not open audio track"
+            statusPill.text = "AUDIO ERROR"
+            statusPill.setTextColor(getColor(R.color.red))
             return
         }
         silenceTrack?.play()
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+        callStartMs = SystemClock.elapsedRealtime()
         inCall = true
         updateStatus()
     }
@@ -117,13 +129,33 @@ class MainActivity : Activity() {
     }
 
     private fun updateStatus() {
-        callButton.text = if (inCall) "Hang up" else "Start call"
-        val modeName = when (audioManager.mode) {
-            AudioManager.MODE_IN_COMMUNICATION -> "MODE_IN_COMMUNICATION (VoIP call pipeline)"
-            AudioManager.MODE_IN_CALL -> "MODE_IN_CALL (cellular call)"
+        if (inCall) {
+            callButton.backgroundTintList = ColorStateList.valueOf(getColor(R.color.red))
+            callButton.setImageResource(R.drawable.ic_call_end)
+            callButton.contentDescription = "Hang up"
+            actionLabel.text = "Hang up"
+            statusPill.text = "IN CALL"
+            statusPill.setTextColor(getColor(R.color.green))
+            val seconds = (SystemClock.elapsedRealtime() - callStartMs) / 1000
+            durationText.text = String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
+        } else {
+            callButton.backgroundTintList = ColorStateList.valueOf(getColor(R.color.green))
+            callButton.setImageResource(R.drawable.ic_call)
+            callButton.contentDescription = "Start call"
+            actionLabel.text = "Start call"
+            statusPill.text = "IDLE"
+            statusPill.setTextColor(getColor(R.color.text_muted))
+            durationText.text = "00:00"
+        }
+        val mode = audioManager.mode
+        modeValue.text = when (mode) {
+            AudioManager.MODE_IN_COMMUNICATION -> "MODE_IN_COMMUNICATION"
+            AudioManager.MODE_IN_CALL -> "MODE_IN_CALL"
             AudioManager.MODE_RINGTONE -> "MODE_RINGTONE"
             else -> "MODE_NORMAL"
         }
-        statusText.text = "Call: ${if (inCall) "ACTIVE" else "idle"}\nAudio mode: $modeName"
+        modeValue.setTextColor(
+            getColor(if (mode == AudioManager.MODE_IN_COMMUNICATION) R.color.green else R.color.text_muted)
+        )
     }
 }
