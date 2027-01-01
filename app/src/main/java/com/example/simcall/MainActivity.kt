@@ -1,7 +1,10 @@
 package com.example.simcall
 
 import android.app.Activity
+import android.media.AudioAttributes
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -14,6 +17,7 @@ class MainActivity : Activity() {
     private lateinit var callButton: Button
     private lateinit var statusText: TextView
 
+    private var silenceTrack: AudioTrack? = null
     private var inCall = false
 
     private val handler = Handler(Looper.getMainLooper())
@@ -38,13 +42,61 @@ class MainActivity : Activity() {
     }
 
     private fun startCall() {
+        if (silenceTrack == null) {
+            silenceTrack = buildSilenceTrack()
+        }
+        if (silenceTrack == null) {
+            statusText.text = "Could not open audio track"
+            return
+        }
+        silenceTrack?.play()
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         inCall = true
         updateStatus()
     }
 
+    private fun buildSilenceTrack(): AudioTrack? {
+        return try {
+            val sampleRate = 48000
+            val minBytes = AudioTrack.getMinBufferSize(
+                sampleRate,
+                AudioFormat.CHANNEL_OUT_MONO,
+                AudioFormat.ENCODING_PCM_16BIT
+            )
+            if (minBytes <= 0) return null
+            val bufferBytes = maxOf(minBytes, sampleRate * 2 / 10)
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(bufferBytes)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            track.write(ByteArray(bufferBytes), 0, bufferBytes)
+            track.setLoopPoints(0, bufferBytes / 2, -1)
+            track
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun hangUp() {
         audioManager.mode = AudioManager.MODE_NORMAL
+        silenceTrack?.let {
+            it.stop()
+            it.release()
+        }
+        silenceTrack = null
         inCall = false
         updateStatus()
     }
