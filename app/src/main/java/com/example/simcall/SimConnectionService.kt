@@ -15,7 +15,7 @@ class SimConnectionService : ConnectionService() {
         var activeConnection: SimConnection? = null
 
         fun hangUp() {
-            activeConnection?.disconnect()
+            activeConnection?.endCall()
         }
     }
 
@@ -42,9 +42,13 @@ class SimConnectionService : ConnectionService() {
             setCallerDisplayName("SimCall", TelecomManager.PRESENTATION_ALLOWED)
         }
 
-        override fun onDisconnect() {
+        fun endCall() {
             setDisconnected(DisconnectCause(DisconnectCause.LOCAL))
             destroy()
+        }
+
+        override fun onDisconnect() {
+            endCall()
         }
 
         override fun onAbort() {
@@ -52,11 +56,10 @@ class SimConnectionService : ConnectionService() {
             destroy()
         }
 
-        override fun onDestroy() {
-            if (activeConnection === this) {
+        override fun onStateChanged(state: Int) {
+            if (state == STATE_DISCONNECTED && activeConnection === this) {
                 activeConnection = null
             }
-            super.onDestroy()
         }
     }
 }
